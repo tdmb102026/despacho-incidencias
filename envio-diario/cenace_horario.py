@@ -26,7 +26,7 @@ import bosnis
 from bosnis import log, leer_claves, login_automatico, visibles
 from curva_vivo import candado_vivo
 
-VERSION = "cenace horario v3"
+VERSION = "cenace horario v4"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-cenace")
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -357,6 +357,14 @@ def main():
     pest_nube = driver.current_window_handle
     entrar_nube(driver, link)
     inicio = semana_del_archivo(driver)
+    while datetime.date.today() > inicio + datetime.timedelta(days=6):
+        print("")
+        log("OJO: ese link es de la semana %s al %s, que ya termino." % (
+            inicio.strftime("%d/%m"), (inicio + datetime.timedelta(days=6)).strftime("%d/%m")))
+        guardar_link("")
+        link = pedir_link()
+        entrar_nube(driver, link)
+        inicio = semana_del_archivo(driver)
     log("Archivo de la semana %s al %s" % (inicio.strftime("%d/%m"), (inicio + datetime.timedelta(days=6)).strftime("%d/%m/%Y")))
     if not al_editor(driver):
         raise RuntimeError("No encuentro el editor del Excel.")
@@ -376,8 +384,9 @@ def main():
             time.sleep(20)
             continue
         hoy = datetime.date.today()
-        if hoy > inicio + datetime.timedelta(days=7):
-            log("La semana de este archivo ya termino. Cierra y abre de nuevo con el link de la semana nueva.")
+        fin_semana = datetime.datetime.combine(inicio + datetime.timedelta(days=7), datetime.time(1, 30))
+        if datetime.datetime.now() > fin_semana:      # lunes 01:30: ya paso tambien la hora 24:00 del domingo
+            log("La semana de este archivo termino. Cierra esta ventana y abre cenace-horario.bat con el link nuevo.")
             break
         try:
             driver.switch_to.window(pest_dm)
