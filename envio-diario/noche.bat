@@ -25,6 +25,8 @@ echo   TPL (bajar y subir a SIMEC) ...... %R_TPL%
 echo   Bosnis (CENACE + captura) ........ %R_BOSNIS%
 echo   Curva de demanda y correo ........ %R_CORREO%
 echo   Captura TPL ...................... %R_CAPTURA%
+echo -------------------------------------------------------------
+C:\Python34\python.exe resumen.py
 echo =============================================================
 if "%R_TPL%"=="FALLO" echo   TPL fallo: abre enviar-tpl.bat
 if "%R_BOSNIS%"=="FALLO" echo   Bosnis fallo: abre enviar-bosnis.bat
