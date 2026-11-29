@@ -26,7 +26,7 @@ import bosnis
 from bosnis import log, leer_claves, login_automatico, visibles
 from curva_vivo import candado_vivo
 
-VERSION = "cenace horario v2"
+VERSION = "cenace horario v3"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-cenace")
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -370,6 +370,7 @@ def main():
     entrar_demanda(driver)
 
     escritos = {}
+    base = None
     while True:
         if candado_vivo(os.path.join(AQUI, "tpl-usando-teclado.lock")):
             time.sleep(20)
@@ -384,9 +385,16 @@ def main():
             time.sleep(8)
             abrir_resumen(driver)
             datos = leer_horario(driver)
-            # hoy completo; de ayer solo las ultimas horas (las que pasan a negro despues de medianoche)
-            listos = [(f, h, v) for f, h, v, rojo in datos
-                      if not rojo and (f == hoy or (f == hoy - datetime.timedelta(days=1) and h >= 22))]
+            # TIEMPO REAL: lo que ya estaba en negro al abrir el programa no se toca;
+            # solo se escribe cada hora que pasa a negro mientras el programa esta abierto
+            negros = set((f, h) for f, h, v, rojo in datos if not rojo)
+            if base is None:
+                if datos:
+                    base = negros
+                    log("Listo. Desde ahora escribo cada hora apenas pase a negro (las anteriores no las toco).")
+                listos = []
+            else:
+                listos = [(f, h, v) for f, h, v, rojo in datos if not rojo and (f, h) not in base]
             pendientes = []
             for f, h, v in sorted(listos):
                 ref = celda(inicio, f, h)
@@ -428,9 +436,6 @@ def main():
                 pest_dm = [h for h in driver.window_handles if h != pest_nube][0]
                 driver.switch_to.window(pest_dm)
                 entrar_demanda(driver)
-        if a.prueba and escritos:
-            log("PRUEBA terminada. Si los valores cuadran con DemandaMaxima, abre cenace-horario.bat.")
-            break
         time.sleep(CADA)
     try:
         driver.quit()
