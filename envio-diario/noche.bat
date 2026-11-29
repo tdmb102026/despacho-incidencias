@@ -14,8 +14,11 @@ C:\Python34\python.exe bosnis.py
 if errorlevel 1 set R_BOSNIS=FALLO
 C:\Python34\python.exe demanda.py todo
 if errorlevel 1 set R_CORREO=FALLO
+if "%R_TPL%"=="FALLO" set R_CAPTURA=NO SE HIZO (fallo el TPL)
+if "%R_TPL%"=="FALLO" goto resumen
 C:\Python34\python.exe tpl.py capturar
 if errorlevel 1 set R_CAPTURA=FALLO
+:resumen
 echo.
 echo ==================== RESUMEN DE LA NOCHE ====================
 echo   TPL (bajar y subir a SIMEC) ...... %R_TPL%
