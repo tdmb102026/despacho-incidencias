@@ -20,13 +20,14 @@ CAMPOS = [
     ("simec", "clave", "SIMEC - clave", True),
     ("correo", "usuario", "Correo Outlook (cecon@eeasa.com.ec) - usuario", False),
     ("correo", "clave", "Correo Outlook - clave", True),
+    ("nube", "clave", "Nube CENACE (GestionEmpresas Semanal) - contrasena del link", True),
 ]
 GRUPOS = [("cenace", "CENACE Bitacora Net"), ("demanda", "DemandaMaxima"), ("tpl", "Programa TPL"),
-          ("simec", "SIMEC"), ("correo", "Correo Outlook")]
+          ("simec", "SIMEC"), ("correo", "Correo Outlook"), ("nube", "Nube CENACE GestionEmp.")]
 print("  #  %-22s %-28s %s" % ("PROGRAMA", "USUARIO", "CLAVE"))
 print("  " + "-" * 70)
 for i, (sec, nombre) in enumerate(GRUPOS, 1):
-    print("  %d  %-22s %-28s %s" % (i, nombre, c.get(sec, "usuario", fallback="") or "(vacio)",
+    print("  %d  %-22s %-28s %s" % (i, nombre, c.get(sec, "usuario", fallback="") or ("(no usa)" if sec == "nube" else "(vacio)"),
                                    c.get(sec, "clave", fallback="") or "(vacio)"))
 print("  0  Todo")
 print("\nQue quieres cambiar? (numero, o varios separados por espacio)")
