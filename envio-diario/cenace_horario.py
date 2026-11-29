@@ -26,7 +26,7 @@ import bosnis
 from bosnis import log, leer_claves, login_automatico, visibles
 from curva_vivo import candado_vivo
 
-VERSION = "cenace horario v1"
+VERSION = "cenace horario v2"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-cenace")
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -384,8 +384,9 @@ def main():
             time.sleep(8)
             abrir_resumen(driver)
             datos = leer_horario(driver)
+            # hoy completo; de ayer solo las ultimas horas (las que pasan a negro despues de medianoche)
             listos = [(f, h, v) for f, h, v, rojo in datos
-                      if not rojo and f in (hoy, hoy - datetime.timedelta(days=1))]
+                      if not rojo and (f == hoy or (f == hoy - datetime.timedelta(days=1) and h >= 22))]
             pendientes = []
             for f, h, v in sorted(listos):
                 ref = celda(inicio, f, h)
