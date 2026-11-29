@@ -415,6 +415,38 @@ def cargar_un_archivo(driver, fecha_txt, id_sub, ruta, guardar):
     return filas
 
 
+
+def captura_pantalla(driver, ruta):
+    """Pone el Chrome de Bosnis al frente, maximizado, y captura TODA la pantalla (como la captura a mano)."""
+    try:
+        import ctypes
+        import tpl
+        from PIL import ImageGrab
+        u = ctypes.windll.user32
+        titulo = (driver.title or "").strip()
+        hwnd = tpl.buscar_ventana(titulo[:40]) if titulo else None
+        if not hwnd:
+            log("Captura: no encontre la ventana de Chrome, uso la captura de la pagina.")
+            return False
+        for _ in range(6):
+            tpl._enviar(tpl.INPUT(tpl.INPUT_KEYBOARD, tpl._U(ki=tpl.KEYBDINPUT(0x12, 0, 0, 0, None))),
+                        tpl.INPUT(tpl.INPUT_KEYBOARD, tpl._U(ki=tpl.KEYBDINPUT(0x12, 0, tpl.KEYEVENTF_KEYUP, 0, None))))
+            u.ShowWindow(hwnd, 3)                  # SW_MAXIMIZE
+            u.BringWindowToTop(hwnd)
+            u.SetForegroundWindow(hwnd)
+            time.sleep(1)
+            if (u.GetForegroundWindow() or 0) == hwnd:
+                break
+        else:
+            log("Captura: Chrome no se puso al frente, uso la captura de la pagina.")
+            return False
+        time.sleep(2)
+        ImageGrab.grab().save(ruta)
+        return True
+    except Exception as e:
+        log("Captura de pantalla completa fallo (%s), uso la captura de la pagina." % e)
+        return False
+
 def revisar_y_capturar(driver, fecha, prueba=False):
     driver.get(URL_CENACE)
     esperar_login(driver)
@@ -432,8 +464,11 @@ def revisar_y_capturar(driver, fecha, prueba=False):
         if e.is_displayed():
             texto = e.text
             info = e
-    # que entre en la imagen desde el titulo hasta "Mostrando registros ... de 432" y los botones de paginas
-    driver.execute_script("document.body.style.zoom='0.8';")
+    # pantalla completa como las capturas a mano: Chrome maximizado, al 100 %, con pestanas y barra de tareas
+    try:
+        driver.maximize_window()
+    except Exception:
+        pass
     time.sleep(1)
     if info is not None:
         driver.execute_script("arguments[0].scrollIntoView({block:'end'});window.scrollBy(0, 60);", info)
@@ -446,7 +481,8 @@ def revisar_y_capturar(driver, fecha, prueba=False):
         ruta = os.path.join(carpeta, "PRUEBA BOSNI %s.png" % fecha.strftime("%d-%m-%Y"))
     else:
         ruta = ruta_captura(fecha)
-    driver.save_screenshot(ruta)
+    if not captura_pantalla(driver, ruta):
+        driver.save_screenshot(ruta)
     log("Captura guardada: %s" % ruta)
     esperado = REGISTROS_POR_ARCHIVO * len(CARGAS)
     return ("total de %d registros" % esperado) in texto
@@ -470,7 +506,7 @@ def main():
     if not os.path.isdir(CARPETA_LOG):
         os.makedirs(CARPETA_LOG)
     _log_file = open(os.path.join(CARPETA_LOG, "bosnis_%s.txt" % fecha_txt), "a")
-    log("==== BOSNI v9 %s %s====" % (fecha_txt, "(PRUEBA) " if a.prueba else ""))
+    log("==== BOSNI v10 %s %s====" % (fecha_txt, "(PRUEBA) " if a.prueba else ""))
 
     carpeta = carpeta_dia(fecha)
     log("Carpeta: %s" % carpeta)
