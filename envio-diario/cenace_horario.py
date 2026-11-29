@@ -26,7 +26,7 @@ import bosnis
 from bosnis import log, leer_claves, login_automatico, visibles
 from curva_vivo import candado_vivo
 
-VERSION = "cenace horario v4"
+VERSION = "cenace horario v5"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-cenace")
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -331,11 +331,13 @@ def contenido(driver):
         return None
 
 
-def escribir(driver, ref, texto):
+def escribir(driver, ref, texto, solo_vacia=False):
     ir_a_celda(driver, ref)
     actual = contenido(driver)
     if actual is not None and actual.replace(".", ",") == texto:
         return False
+    if solo_vacia and actual:
+        return False                    # ya tiene algo: no se toca
     ActionChains(driver).send_keys(texto).send_keys(Keys.ENTER).perform()
     time.sleep(1.5)
     return True
@@ -397,11 +399,16 @@ def main():
             # TIEMPO REAL: lo que ya estaba en negro al abrir el programa no se toca;
             # solo se escribe cada hora que pasa a negro mientras el programa esta abierto
             negros = set((f, h) for f, h, v, rojo in datos if not rojo)
+            vacias = False
             if base is None:
+                listos = []
                 if datos:
                     base = negros
-                    log("Listo. Desde ahora escribo cada hora apenas pase a negro (las anteriores no las toco).")
-                listos = []
+                    # al abrir: las horas de hoy ya en negro solo se llenan si la celda esta VACIA
+                    listos = [(f, h, v) for f, h, v, rojo in datos if not rojo and
+                              (f == hoy or (f == hoy - datetime.timedelta(days=1) and h >= 22))]
+                    vacias = True
+                    log("Al abrir: lleno solo las celdas VACIAS de hoy. Desde ahora escribo cada hora apenas pase a negro.")
             else:
                 listos = [(f, h, v) for f, h, v, rojo in datos if not rojo and (f, h) not in base]
             pendientes = []
@@ -419,7 +426,7 @@ def main():
                 for ref, txt, f, h in pendientes:
                     if a.prueba:
                         log("PRUEBA %s %s %02d:00 -> %s = %s" % (HOJA, f.strftime("%d/%m"), h, ref, txt))
-                    elif escribir(driver, ref, txt):
+                    elif escribir(driver, ref, txt, solo_vacia=vacias):
                         log("%s %02d:00 -> %s = %s" % (f.strftime("%d/%m"), h, ref, txt))
                     escritos[ref] = txt
                 driver.switch_to.default_content()
