@@ -26,7 +26,7 @@ import bosnis
 from bosnis import log, leer_claves, login_automatico, visibles
 from curva_vivo import candado_vivo
 
-VERSION = "cenace horario v5"
+VERSION = "cenace horario v6"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-cenace")
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -331,16 +331,28 @@ def contenido(driver):
         return None
 
 
+def igual(actual, texto):
+    return actual is not None and actual.replace(".", ",") == texto
+
+
 def escribir(driver, ref, texto, solo_vacia=False):
+    """'igual' si ya tenia ese valor, 'ocupada' si solo_vacia y tenia otro, 'escrito' si lo escribio."""
     ir_a_celda(driver, ref)
     actual = contenido(driver)
-    if actual is not None and actual.replace(".", ",") == texto:
-        return False
+    if igual(actual, texto):
+        return "igual"
     if solo_vacia and actual:
-        return False                    # ya tiene algo: no se toca
+        return "ocupada"
     ActionChains(driver).send_keys(texto).send_keys(Keys.ENTER).perform()
     time.sleep(1.5)
-    return True
+    return "escrito"
+
+
+def abrir_nube_de_nuevo(driver, link):
+    driver.switch_to.default_content()
+    entrar_nube(driver, link)
+    if not ir_a_hoja(driver):
+        log("OJO: no pude abrir la hoja %s." % HOJA)
 
 
 # ---------------------------------------------------------------- principal
@@ -381,6 +393,7 @@ def main():
 
     escritos = {}
     base = None
+    recargar_nube = False
     while True:
         if candado_vivo(os.path.join(AQUI, "tpl-usando-teclado.lock")):
             time.sleep(20)
@@ -420,15 +433,37 @@ def main():
             rojos = sum(1 for d in datos if d[3] and d[0] == hoy)
             if pendientes:
                 driver.switch_to.window(pest_nube)
-                if not al_editor(driver):
-                    entrar_nube(driver, link)
-                    ir_a_hoja(driver)
+                if recargar_nube or not al_editor(driver):
+                    log("Abro de nuevo el Excel de CENACE.")
+                    abrir_nube_de_nuevo(driver, link)
+                    recargar_nube = False
+                recien = []
                 for ref, txt, f, h in pendientes:
                     if a.prueba:
                         log("PRUEBA %s %s %02d:00 -> %s = %s" % (HOJA, f.strftime("%d/%m"), h, ref, txt))
-                    elif escribir(driver, ref, txt, solo_vacia=vacias):
-                        log("%s %02d:00 -> %s = %s" % (f.strftime("%d/%m"), h, ref, txt))
-                    escritos[ref] = txt
+                        escritos[ref] = txt
+                        continue
+                    try:
+                        r = escribir(driver, ref, txt, solo_vacia=vacias)
+                    except Exception:
+                        recargar_nube = True
+                        raise
+                    if r == "escrito":
+                        recien.append((ref, txt, f, h))
+                    else:
+                        escritos[ref] = txt
+                if recien:
+                    # comprobar que CENACE lo guardo: recargar el Excel y leer cada celda
+                    time.sleep(15)
+                    abrir_nube_de_nuevo(driver, link)
+                    for ref, txt, f, h in recien:
+                        ir_a_celda(driver, ref)
+                        if igual(contenido(driver), txt):
+                            escritos[ref] = txt
+                            log("%s %02d:00 -> %s = %s (guardado)" % (f.strftime("%d/%m"), h, ref, txt))
+                        else:
+                            log("OJO %s = %s no se guardo en CENACE, reintento en 5 min." % (ref, txt))
+                            recargar_nube = True
                 driver.switch_to.default_content()
             elif not datos:
                 log("Sin datos de la tabla horaria todavia.")
@@ -438,6 +473,7 @@ def main():
         except Exception:
             e = sys.exc_info()[1]
             log("ERROR (reintento en 5 min): %s: %s" % (type(e).__name__, (getattr(e, "msg", None) or str(e)).strip()[:300]))
+            recargar_nube = True
             try:
                 driver.title
             except Exception:
