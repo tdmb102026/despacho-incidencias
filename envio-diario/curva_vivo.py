@@ -30,7 +30,7 @@ from selenium.webdriver.common.keys import Keys
 import bosnis
 from bosnis import log, MESES, leer_claves, login_automatico, visibles
 
-VERSION = "curva en vivo v13"
+VERSION = "curva en vivo v14"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-curva")          # Chrome aparte: no choca con diario.bat
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -330,6 +330,8 @@ def main():
     p.add_argument("--solo-leer", action="store_true")
     p.add_argument("--sin-referencia", action="store_true")
     p.add_argument("--una-vez", action="store_true", help="llena hasta la hora actual y termina")
+    p.add_argument("--pedir-manana", action="store_true", help="pide tambien el link del dia siguiente y lo guarda")
+    p.add_argument("--usar-manana", action="store_true", help="usa el link del dia siguiente guardado al inicio")
     a = p.parse_args()
 
     if not os.path.isdir(bosnis.CARPETA_LOG):
@@ -341,10 +343,34 @@ def main():
         log("Ya paso la medianoche: salto la parte de ayer.")
         return 0
     link = a.link
+    guardado = os.path.join(AQUI, "link-manana.txt")
+    if not link and a.usar_manana and os.path.isfile(guardado):
+        try:
+            fecha_txt, link_txt = open(guardado).read().split("\n", 1)
+            if fecha_txt.strip() == str(datetime.date.today()) and link_txt.strip():
+                link = link_txt.strip()
+                log("Uso el link del dia nuevo que pegaste al inicio del turno.")
+        except Exception:
+            pass
+        try:
+            os.remove(guardado)
+        except OSError:
+            pass
     if not link:
         print("\nPega el link del Google Sheets de HOY (clic derecho > Pegar) y Enter.")
         print("Si hoy no mandaron el archivo, solo presiona Enter y no se hace nada.")
         link = input("Link: ").strip()
+    if a.pedir_manana:
+        print("\nSi ya tienes el link del Google Sheets de MANANA, pegalo y Enter.")
+        print("Si aun no lo tienes, solo presiona Enter (te lo pido despues de medianoche).")
+        sig = input("Link de manana: ").strip()
+        if sig:
+            if "docs.google.com/spreadsheets" not in sig:
+                log("OJO: el link de manana no es de Google Sheets, no lo guardo.")
+            else:
+                with open(guardado, "w") as f:
+                    f.write("%s\n%s" % (datetime.date.today() + datetime.timedelta(days=1), sig))
+                log("Link de manana guardado: a las 00:15 sigue solo con ese archivo.")
     if not link:
         log("Sin link: hoy no se llena la curva.")
         return 0
