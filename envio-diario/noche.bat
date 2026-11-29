@@ -4,6 +4,7 @@ rem Al final muestra un RESUMEN con lo que salio bien y lo que fallo.
 cd /d C:\bosnis
 start "CURVA EN VIVO" cmd /c curva-noche.bat
 C:\Python34\python.exe esperar.py 01:30
+echo noche > C:\bosnis\envio-noche.lock
 set R_TPL=OK
 set R_BOSNIS=OK
 set R_CORREO=OK
@@ -19,6 +20,7 @@ if "%R_TPL%"=="FALLO" goto resumen
 C:\Python34\python.exe tpl.py capturar
 if errorlevel 1 set R_CAPTURA=FALLO
 :resumen
+del C:\bosnis\envio-noche.lock 2>nul
 echo.
 echo ==================== RESUMEN DE LA NOCHE ====================
 echo   TPL (bajar y subir a SIMEC) ...... %R_TPL%

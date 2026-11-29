@@ -26,7 +26,7 @@ import bosnis
 from bosnis import log, leer_claves, login_automatico, visibles
 from curva_vivo import candado_vivo
 
-VERSION = "cenace horario v6"
+VERSION = "cenace horario v7"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-cenace")
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -398,6 +398,16 @@ def main():
         if candado_vivo(os.path.join(AQUI, "tpl-usando-teclado.lock")):
             time.sleep(20)
             continue
+        noche = os.path.join(AQUI, "envio-noche.lock")
+        if os.path.isfile(noche) and time.time() - os.path.getmtime(noche) < 3 * 3600:
+            if not getattr(main, "aviso_noche", False):
+                log("noche.bat esta enviando TPL, Bosnis y correo: espero a que termine para no estorbar.")
+                main.aviso_noche = True
+            time.sleep(30)
+            continue
+        if getattr(main, "aviso_noche", False):
+            log("noche.bat termino: sigo con el llenado.")
+            main.aviso_noche = False
         hoy = datetime.date.today()
         fin_semana = datetime.datetime.combine(inicio + datetime.timedelta(days=7), datetime.time(1, 30))
         if datetime.datetime.now() > fin_semana:      # lunes 01:30: ya paso tambien la hora 24:00 del domingo
