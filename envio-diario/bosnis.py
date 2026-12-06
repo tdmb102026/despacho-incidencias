@@ -423,8 +423,13 @@ def captura_pantalla(driver, ruta):
         import tpl
         from PIL import ImageGrab
         u = ctypes.windll.user32
-        titulo = (driver.title or "").strip()
-        hwnd = tpl.buscar_ventana(titulo[:40]) if titulo else None
+        # titulo unico para encontrar ESTE Chrome (y no otro Chrome con la misma pagina abierta)
+        original = driver.title or ""
+        marca = "BOSNIS-CAPTURA-%d" % int(time.time())
+        driver.execute_script("document.title = arguments[0];", marca)
+        hwnd = tpl.esperar_ventana(marca, 10)
+        driver.execute_script("document.title = arguments[0];", original)
+        time.sleep(1)
         if not hwnd:
             log("Captura: no encontre la ventana de Chrome, uso la captura de la pagina.")
             return False
@@ -442,6 +447,7 @@ def captura_pantalla(driver, ruta):
             return False
         time.sleep(2)
         ImageGrab.grab().save(ruta)
+        log("Captura de pantalla completa (Chrome maximizado).")
         return True
     except Exception as e:
         log("Captura de pantalla completa fallo (%s), uso la captura de la pagina." % e)
@@ -506,7 +512,7 @@ def main():
     if not os.path.isdir(CARPETA_LOG):
         os.makedirs(CARPETA_LOG)
     _log_file = open(os.path.join(CARPETA_LOG, "bosnis_%s.txt" % fecha_txt), "a")
-    log("==== BOSNI v10 %s %s====" % (fecha_txt, "(PRUEBA) " if a.prueba else ""))
+    log("==== BOSNI v11 %s %s====" % (fecha_txt, "(PRUEBA) " if a.prueba else ""))
 
     carpeta = carpeta_dia(fecha)
     log("Carpeta: %s" % carpeta)
