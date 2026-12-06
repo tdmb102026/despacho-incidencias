@@ -24,7 +24,7 @@ import bosnis
 from bosnis import log, MESES, carpeta_existente, leer_claves, visibles, abrir_chrome
 from selenium.webdriver.common.keys import Keys
 
-VERSION = "demanda v7"
+VERSION = "demanda v8"
 AQUI = bosnis.AQUI
 RAIZ_PARTES = r"D:\PARTES OPERACION CECON\MisDocumentos\excel\PARTES {Y}"
 CARPETA_CURVAS = "DEMANDA EEASA CCND {Y}"            # dentro de PARTES {Y}, luego carpeta del MES
@@ -236,7 +236,20 @@ def escribir_destinos(driver, etiquetas, correos):
                                  'input[aria-label="%s"]' % et])
         if campo:
             break
+    fin = time.time() + 60
+    while not campo and time.time() < fin:
+        # Outlook cambia los nombres: buscar cualquier cuadro editable cuyo aria-label empiece con Para/To/CC
+        for e in visibles(driver, "[contenteditable=true], input[role=combobox], input[type=text], [role=textbox]"):
+            al = (e.get_attribute("aria-label") or "").strip().lower()
+            if any(al == et.lower() or al.startswith(et.lower() + " ") or al.startswith(et.lower() + ":")
+                   or al.startswith(et.lower() + ",") for et in etiquetas):
+                campo = e
+                break
+        if not campo:
+            time.sleep(3)
     if not campo:
+        vistos = [(e.get_attribute("aria-label") or "")[:40] for e in visibles(driver, "[contenteditable=true], input, [role=textbox]")][:12]
+        log("Campos visibles en Outlook: %s" % vistos)
         raise RuntimeError("No encuentro el campo %s" % etiquetas[0])
     campo.click()
     for c in correos:
