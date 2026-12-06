@@ -24,7 +24,7 @@ import bosnis
 from bosnis import log, MESES, carpeta_existente, leer_claves, visibles, abrir_chrome
 from selenium.webdriver.common.keys import Keys
 
-VERSION = "demanda v8"
+VERSION = "demanda v9"
 AQUI = bosnis.AQUI
 RAIZ_PARTES = r"D:\PARTES OPERACION CECON\MisDocumentos\excel\PARTES {Y}"
 CARPETA_CURVAS = "DEMANDA EEASA CCND {Y}"            # dentro de PARTES {Y}, luego carpeta del MES
@@ -343,6 +343,9 @@ def adjuntar(driver, ruta):
             if esperar_adjunto(driver, nombre, 30):
                 log("Adjunto listo: %s" % nombre)
                 return
+            if esperar_adjunto(driver, nombre, 60):        # Outlook lento: darle mas tiempo antes de repetir
+                log("Adjunto listo: %s" % nombre)
+                return
             log("   el boton Adjuntar no funciono, pruebo otra forma")
     except Exception as e:
         log("   Adjuntar archivo: %s" % e)
@@ -350,6 +353,9 @@ def adjuntar(driver, ruta):
               if "image" not in (i.get_attribute("accept") or "")]
     log("Adjuntando (%d opciones)..." % len(inputs))
     for n, i in enumerate(inputs):
+        if adjunto_visible(driver, nombre):
+            log("Adjunto listo: %s" % nombre)
+            return
         try:
             i.send_keys(ruta)
         except Exception:
@@ -358,6 +364,10 @@ def adjuntar(driver, ruta):
             log("Adjunto listo: %s" % nombre)
             return
         log("   opcion %d no sirvio" % (n + 1))
+    time.sleep(20)
+    if adjunto_visible(driver, nombre):
+        log("Adjunto listo: %s" % nombre)
+        return
     # ultima opcion: soltar el archivo sobre el mensaje (como arrastrarlo)
     datos = base64.b64encode(open(ruta, "rb").read()).decode("ascii")
     driver.execute_script("""
@@ -374,6 +384,24 @@ def adjuntar(driver, ruta):
         return
     raise RuntimeError("No aparecio el adjunto en el correo.")
 
+
+
+def quitar_adjunto_repetido(driver, nombre):
+    """Si el archivo quedo adjunto 2 veces (Outlook lento), quita los sobrantes antes de enviar."""
+    time.sleep(5)
+    base = os.path.splitext(nombre)[0][:25].lower()
+    for _ in range(3):
+        quitar = [b for b in visibles(driver, "button[aria-label], [role=button][aria-label]")
+                  if base in (b.get_attribute("aria-label") or "").lower()
+                  and any(x in (b.get_attribute("aria-label") or "").lower() for x in ("quitar", "remove", "eliminar"))]
+        if len(quitar) <= 1:
+            return
+        log("El adjunto quedo %d veces: quito uno." % len(quitar))
+        try:
+            quitar[-1].click()
+        except Exception:
+            return
+        time.sleep(3)
 
 def cuerpo(driver):
     return primero(driver, ['div[aria-label="Cuerpo del mensaje"]', 'div[aria-label="Message body"]',
@@ -409,12 +437,18 @@ def mandar_correo(fecha, archivo, prueba):
         c = cuerpo(driver)
         if not c:
             raise RuntimeError("No encuentro el cuerpo del correo.")
+        # la firma de Outlook carga unos segundos despues: esperarla antes de decidir si se pone la despedida
+        fin = time.time() + 20
+        while time.time() < fin and not (c.text or "").strip():
+            time.sleep(1)
+        time.sleep(3)
         tiene_firma = DESPEDIDA.lower() in (c.text or "").lower()
         c.click()
         c.send_keys(Keys.CONTROL + Keys.HOME)
         texto = TEXTO.format(fecha=fecha_larga(fecha)) + ("" if tiene_firma else DESPEDIDA + "\n")
         c.send_keys(texto)
         adjuntar(driver, archivo)
+        quitar_adjunto_repetido(driver, os.path.basename(archivo))
         if prueba:
             log("PRUEBA: el correo quedo listo pero NO se envio. Revisalo en Chrome.")
             try:
