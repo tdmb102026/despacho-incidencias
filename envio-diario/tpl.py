@@ -235,6 +235,22 @@ def zips_listos(fecha):
 CANDADO = os.path.join(bosnis.AQUI, "tpl-usando-teclado.lock")   # la curva en vivo espera mientras exista
 
 
+
+def cerrar_tpl_a_la_fuerza():
+    """Cierra cualquier Java del TPL que haya quedado colgado (solo el del .jar del TPL)."""
+    for t in (TITULO_PRINCIPAL, TITULO_LOGIN):
+        h = buscar_ventana(t)
+        if h:
+            user32.PostMessageW(h, WM_CLOSE, 0, 0)
+    time.sleep(3)
+    try:
+        nombre = os.path.basename(JAR).replace("'", "")
+        subprocess.call('wmic process where "name like \'java%%.exe\' and commandline like \'%%%s%%\'" call terminate' % nombre,
+                        shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+    time.sleep(3)
+
 def descargar_con_tpl(fecha):
     otro = os.path.join(bosnis.AQUI, "curva-escribiendo.lock")
     avisado = False
@@ -245,7 +261,16 @@ def descargar_con_tpl(fecha):
         time.sleep(5)
     open(CANDADO, "w").write(str(os.getpid()))
     try:
-        return _descargar_con_tpl(fecha)
+        # a veces el TPL (Java) no arranca o se queda colgado la primera vez: se cierra y se intenta otra vez
+        for intento in (1, 2, 3):
+            try:
+                return _descargar_con_tpl(fecha)
+            except Exception as e:
+                if intento == 3:
+                    raise
+                log("TPL fallo (intento %d de 3): %s. Cierro el TPL y lo abro de nuevo en 20 s..." % (intento, e))
+                cerrar_tpl_a_la_fuerza()
+                time.sleep(20)
     finally:
         try:
             os.remove(CANDADO)
@@ -516,7 +541,7 @@ def main():
     if not os.path.isdir(bosnis.CARPETA_LOG):
         os.makedirs(bosnis.CARPETA_LOG)
     bosnis._log_file = open(os.path.join(bosnis.CARPETA_LOG, "tpl_%s.txt" % fecha.strftime("%Y-%m-%d")), "a")
-    log("==== TPL v9 %s %s %s====" % (a.accion, fecha, "(PRUEBA) " if a.prueba else ""))
+    log("==== TPL v10 %s %s %s====" % (a.accion, fecha, "(PRUEBA) " if a.prueba else ""))
 
     driver = None
     errores = 0
