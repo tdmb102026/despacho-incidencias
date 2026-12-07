@@ -25,7 +25,7 @@ from bosnis import log, MESES, carpeta_existente, leer_claves, visibles, abrir_c
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 
-VERSION = "demanda v12"
+VERSION = "demanda v13"
 AQUI = bosnis.AQUI
 RAIZ_PARTES = r"D:\PARTES OPERACION CECON\MisDocumentos\excel\PARTES {Y}"
 CARPETA_CURVAS = "DEMANDA EEASA CCND {Y}"            # dentro de PARTES {Y}, luego carpeta del MES
@@ -407,6 +407,31 @@ def adjuntar(driver, ruta):
 
 
 
+
+def esperar_subida_adjunto(driver, segundos=300):
+    """El adjunto aparece antes de terminar de subir: si se aplasta Enviar antes, Outlook no lo manda.
+    Espera a que no haya barras de progreso ni textos de 'cargando' (hasta 5 minutos)."""
+    log("Esperando a que termine de subir el adjunto...")
+    time.sleep(10)
+    fin = time.time() + segundos
+    tranquilo = 0
+    while time.time() < fin:
+        try:
+            ocupado = driver.execute_script(r"""
+                var bars = Array.from(document.querySelectorAll('[role=progressbar], progress'))
+                    .filter(function(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0;});
+                var t = (document.body.innerText || '').toLowerCase();
+                return bars.length > 0 || /cargando archivo|subiendo|uploading|carga en curso/.test(t);""")
+        except Exception:
+            ocupado = True
+        tranquilo = 0 if ocupado else tranquilo + 1
+        if tranquilo >= 3:                     # 3 revisiones seguidas sin nada subiendo
+            log("Adjunto subido.")
+            time.sleep(3)
+            return
+        time.sleep(3)
+    log("OJO: el adjunto tardo mas de 5 minutos en subir; intento enviar igual.")
+
 def quitar_adjunto_repetido(driver, nombre):
     """Si el archivo quedo adjunto 2 veces (Outlook lento), quita los sobrantes antes de enviar."""
     time.sleep(5)
@@ -509,6 +534,7 @@ def mandar_correo(fecha, archivo, prueba):
         texto = TEXTO.format(fecha=fecha_larga(fecha)) + ("" if tiene_firma else DESPEDIDA + "\n")
         c.send_keys(texto)
         adjuntar(driver, archivo)
+        esperar_subida_adjunto(driver)
         quitar_adjunto_repetido(driver, os.path.basename(archivo))
         if prueba:
             log("PRUEBA: el correo quedo listo pero NO se envio. Revisalo en Chrome.")
