@@ -25,7 +25,7 @@ from bosnis import log, MESES, carpeta_existente, leer_claves, visibles, abrir_c
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 
-VERSION = "demanda v11"
+VERSION = "demanda v12"
 AQUI = bosnis.AQUI
 RAIZ_PARTES = r"D:\PARTES OPERACION CECON\MisDocumentos\excel\PARTES {Y}"
 CARPETA_CURVAS = "DEMANDA EEASA CCND {Y}"            # dentro de PARTES {Y}, luego carpeta del MES
@@ -429,6 +429,46 @@ def cuerpo(driver):
                             'div[role=textbox][contenteditable=true]'])
 
 
+
+def compose_cerrado(driver, segundos):
+    fin = time.time() + segundos
+    while time.time() < fin:
+        time.sleep(3)
+        if not primero(driver, ['input[aria-label="Agregar un asunto"]', 'input[aria-label="Add a subject"]',
+                                'input[placeholder*="asunto"]', 'input[placeholder*="ubject"]']):
+            return True
+    return False
+
+
+def esta_en_enviados(driver, desde):
+    """Abre Elementos enviados y busca 'Demanda EEASA' con la hora de hoy (h:mm) desde que se aplasto Enviar."""
+    horas = set()
+    t = desde - datetime.timedelta(minutes=1)
+    while t <= datetime.datetime.now() + datetime.timedelta(minutes=10):
+        horas.add("%d:%02d" % (t.hour, t.minute))
+        t += datetime.timedelta(minutes=1)
+    base = driver.current_url.split("/mail/")[0] + "/mail/sentitems"
+    fin = time.time() + 240
+    while time.time() < fin:
+        try:
+            driver.get(base)
+        except Exception:
+            pass
+        espera = time.time() + 60
+        while time.time() < espera:
+            time.sleep(4)
+            try:
+                filas = driver.execute_script(
+                    "return Array.from(document.querySelectorAll('[role=option], [role=listitem], [role=row]'))"
+                    ".slice(0, 8).map(function(e){return e.innerText;});") or []
+            except Exception:
+                filas = []
+            for f in filas:
+                if ASUNTO.lower() in (f or "").lower() and any(h in f for h in horas):
+                    return True
+        log("   todavia no aparece en Elementos enviados, reviso otra vez...")
+    return False
+
 def mandar_correo(fecha, archivo, prueba):
     if not CC:
         log("OJO: todavia no hay correos en CC (falta configurarlos).")
@@ -489,11 +529,21 @@ def mandar_correo(fecha, archivo, prueba):
         except Exception:
             log("   algo tapaba el boton Enviar, lo aplasto directo")
             driver.execute_script("arguments[0].click();", b)
-        time.sleep(8)
-        if cuerpo(driver) and ASUNTO in (driver.find_element_by_tag_name("body").text or "") \
-                and visibles(driver, 'input[aria-label="Agregar un asunto"]'):
-            raise RuntimeError("El correo parece no haberse enviado.")
-        log("Correo enviado a %s (CC %s)" % (", ".join(PARA), ", ".join(CC) or "-"))
+        inicio_envio = datetime.datetime.now()
+        if not compose_cerrado(driver, 60):
+            log("   la ventana del correo sigue abierta, pruebo Ctrl+Enter para enviar")
+            try:
+                c = cuerpo(driver)
+                if c:
+                    c.click()
+                ActionChains(driver).key_down(Keys.CONTROL).send_keys(Keys.ENTER).key_up(Keys.CONTROL).perform()
+            except Exception:
+                pass
+            if not compose_cerrado(driver, 60):
+                raise RuntimeError("El correo NO se envio: la ventana del correo sigue abierta (queda en Borradores).")
+        if not esta_en_enviados(driver, inicio_envio):
+            raise RuntimeError("El correo NO aparece en Elementos enviados. Revisa Borradores y envialo a mano.")
+        log("Correo enviado y comprobado en Elementos enviados: %s (CC %s)" % (", ".join(PARA), ", ".join(CC) or "-"))
         driver.quit()
         return True
     except Exception:
