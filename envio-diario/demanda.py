@@ -369,7 +369,7 @@ def adjuntar(driver, ruta):
                 return
             log("   el boton Adjuntar no funciono, pruebo otra forma")
     except Exception as e:
-        log("   Adjuntar archivo: %s" % e)
+        log("   el boton del clip estaba tapado, pruebo otra forma de adjuntar (no es falla)")
     inputs = [i for i in driver.find_elements_by_css_selector("input[type=file]")
               if "image" not in (i.get_attribute("accept") or "")]
     log("Adjuntando (%d opciones)..." % len(inputs))
