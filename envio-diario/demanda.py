@@ -24,7 +24,7 @@ import bosnis
 from bosnis import log, MESES, carpeta_existente, leer_claves, visibles, abrir_chrome
 from selenium.webdriver.common.keys import Keys
 
-VERSION = "demanda v9"
+VERSION = "demanda v10"
 AQUI = bosnis.AQUI
 RAIZ_PARTES = r"D:\PARTES OPERACION CECON\MisDocumentos\excel\PARTES {Y}"
 CARPETA_CURVAS = "DEMANDA EEASA CCND {Y}"            # dentro de PARTES {Y}, luego carpeta del MES
@@ -229,32 +229,52 @@ def entrar_outlook(driver):
     raise RuntimeError("No se pudo entrar a Outlook.")
 
 
+JS_CAMPO = r"""
+var et = arguments[0].map(function (x) { return x.toLowerCase(); });
+var els = document.querySelectorAll('[contenteditable=true], input[role=combobox], input[type=text], [role=textbox], input:not([type])');
+for (var i = 0; i < els.length; i++) {
+  var e = els[i], r = e.getBoundingClientRect();
+  if (!r.width || !r.height) continue;
+  var al = (e.getAttribute('aria-label') || '').trim().toLowerCase();
+  for (var j = 0; j < et.length; j++) {
+    var t = et[j];
+    if (al === t || al.indexOf(t + ' ') === 0 || al.indexOf(t + ':') === 0 || al.indexOf(t + ',') === 0) return e;
+  }
+}
+return null;
+"""
+
+
 def escribir_destinos(driver, etiquetas, correos):
-    campo = None
-    for et in etiquetas:
-        campo = primero(driver, ['div[aria-label="%s"][contenteditable=true]' % et,
-                                 'input[aria-label="%s"]' % et])
-        if campo:
-            break
-    fin = time.time() + 60
-    while not campo and time.time() < fin:
-        # Outlook cambia los nombres: buscar cualquier cuadro editable cuyo aria-label empiece con Para/To/CC
-        for e in visibles(driver, "[contenteditable=true], input[role=combobox], input[type=text], [role=textbox]"):
-            al = (e.get_attribute("aria-label") or "").strip().lower()
-            if any(al == et.lower() or al.startswith(et.lower() + " ") or al.startswith(et.lower() + ":")
-                   or al.startswith(et.lower() + ",") for et in etiquetas):
-                campo = e
-                break
-        if not campo:
+    # Outlook redibuja el formulario mientras carga: buscar con un solo script (no se "pierde" el elemento)
+    # y si aun asi se pierde al escribir, se busca de nuevo y se reintenta
+    fin = time.time() + 90
+    ultimo = None
+    while time.time() < fin:
+        try:
+            campo = driver.execute_script(JS_CAMPO, etiquetas)
+            if not campo:
+                time.sleep(3)
+                continue
+            campo.click()
+            time.sleep(0.5)
+            campo = driver.execute_script(JS_CAMPO, etiquetas) or campo
+            for c in correos:
+                campo.send_keys(c + ";")
+                time.sleep(1.5)
+            return
+        except Exception as e:
+            ultimo = e
+            log("   el campo %s se movio mientras cargaba Outlook, lo busco de nuevo..." % etiquetas[0])
             time.sleep(3)
-    if not campo:
-        vistos = [(e.get_attribute("aria-label") or "")[:40] for e in visibles(driver, "[contenteditable=true], input, [role=textbox]")][:12]
+    try:
+        vistos = driver.execute_script(
+            "return Array.from(document.querySelectorAll('[contenteditable=true],input,[role=textbox]'))"
+            ".map(function(e){return (e.getAttribute('aria-label')||'').slice(0,40);}).slice(0,12);")
         log("Campos visibles en Outlook: %s" % vistos)
-        raise RuntimeError("No encuentro el campo %s" % etiquetas[0])
-    campo.click()
-    for c in correos:
-        campo.send_keys(c + ";")
-        time.sleep(1.5)
+    except Exception:
+        pass
+    raise RuntimeError("No encuentro el campo %s (%s)" % (etiquetas[0], ultimo or "no aparece"))
 
 
 def cancelar_onedrive(driver):
