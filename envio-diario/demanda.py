@@ -22,9 +22,10 @@ import traceback
 
 import bosnis
 from bosnis import log, MESES, carpeta_existente, leer_claves, visibles, abrir_chrome
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 
-VERSION = "demanda v10"
+VERSION = "demanda v11"
 AQUI = bosnis.AQUI
 RAIZ_PARTES = r"D:\PARTES OPERACION CECON\MisDocumentos\excel\PARTES {Y}"
 CARPETA_CURVAS = "DEMANDA EEASA CCND {Y}"            # dentro de PARTES {Y}, luego carpeta del MES
@@ -476,10 +477,18 @@ def mandar_correo(fecha, archivo, prueba):
             except Exception:
                 pass
             return True
+        # cerrar cualquier menu que haya quedado abierto (ej. el del clip: OneDrive / Examinar)
+        for _ in range(3):
+            ActionChains(driver).send_keys(Keys.ESCAPE).perform()
+            time.sleep(0.7)
         b = primero(driver, ['button[aria-label="Enviar"]', 'button[aria-label="Send"]', 'button[title="Enviar"]'])
         if not b:
             b = boton_texto(driver, ["enviar"])
-        b.click()
+        try:
+            b.click()
+        except Exception:
+            log("   algo tapaba el boton Enviar, lo aplasto directo")
+            driver.execute_script("arguments[0].click();", b)
         time.sleep(8)
         if cuerpo(driver) and ASUNTO in (driver.find_element_by_tag_name("body").text or "") \
                 and visibles(driver, 'input[aria-label="Agregar un asunto"]'):
