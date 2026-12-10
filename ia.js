@@ -55,9 +55,18 @@ async function iaPost(body, signal) {
   const url = iaUrl();
   if (!url) throw iaErr("Falta el enlace del servidor de la IA.");
   if (!navigator.onLine) throw iaErr("Sin internet: la IA necesita señal. Usa el modo Sin IA.");
-  let j;
-  try { j = await (await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal })).json(); }
-  catch { throw iaErr("No se pudo conectar con la IA (¿sin señal?). Vuelve a intentarlo."); }
+  // Si se corta la conexión se prueba una vez más sola; si Google responde algo que no es de la IA, se avisa distinto
+  let j, r;
+  for (let vez = 0; ; vez++) {
+    try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal }); break; }
+    catch (e) {
+      if (signal && signal.aborted) throw e;
+      if (vez) throw iaErr("No se pudo conectar con la IA (señal débil o cortada). Toca «Reintentar».");
+      await new Promise(ok => setTimeout(ok, 2000));
+    }
+  }
+  try { j = await r.json(); }
+  catch { throw iaErr("El servidor de la IA no respondió bien (Google ocupado). Toca «Reintentar»."); }
   if (!j.ok) {
     if (j.error === "contraseña") iaPut("ia-hasta", "");
     throw iaErr(IA_ERRORES[j.error] || "La IA dio un error. Vuelve a intentarlo.");
@@ -209,8 +218,11 @@ async function iaReadInc(file, signal) {
   return { inc, incs: [...new Set([...tabs, inc].filter(Boolean))], motivo: out.motivo || "", prims: iaPrims(out), alim: out.alim_fila || "", ubic: out.ubicacion || "", com: out.comentario || "",
     phones, giro: out.giro || 0, canvas, raw: JSON.stringify(out, null, 1) };
 }
+// Reintentar: se vuelve a mandar la misma foto, sin tomarla otra vez
+let iaFoto = null;
+$("retry").onclick = () => { if (iaFoto) processFileIA(iaFoto); };
 async function processFileIA(file) {
-  photoFile = file; const my = ++lectura; iaAbort = new AbortController(); $("pend-btn").hidden = true;
+  photoFile = iaFoto = file; const my = ++lectura; iaAbort = new AbortController(); $("pend-btn").hidden = true; $("retry").hidden = true;
   $("thumb").src = URL.createObjectURL(file);
   $("prev").hidden = false; $("result").hidden = true; $("note").hidden = true;
   $("barfill").style.width = "10%"; $("status").textContent = "Enviando la foto a la IA…";
@@ -228,7 +240,7 @@ async function processFileIA(file) {
     showResult(p);
   } catch (err) {
     if (my === lectura) hecha = my;
-    if (my === lectura) $("status").textContent = err.ia ? err.message : "No se pudo leer la foto. Vuelve a intentarlo.";
+    if (my === lectura) { $("status").textContent = err.ia ? err.message : "No se pudo leer la foto. Vuelve a intentarlo."; $("retry").hidden = false; }
   } finally { clearInterval(tick); }
 }
 
