@@ -161,6 +161,7 @@ details li { margin-bottom: 6px; }
       </select>
     </label>
     <label><input type="checkbox" id="aorOn" checked> Avisar si el sumario se queda vacío (pérdida de AOR)</label>
+    <label><input type="checkbox" id="batOn" checked> Avisar si la batería del celular baja al 3 % sin cargar <small id="batNow"></small></label>
     <label><input type="checkbox" id="maskOn" checked> Mostrar en pantalla lo que detecta como magenta</label>
     <div class="row" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
       <span>Sesión: <b id="sesLeft">–</b></span>
@@ -309,8 +310,8 @@ details li { margin-bottom: 6px; }
     if (alarmKind) return;
     alarmKind = kind;
     $('alTitle').textContent = title; $('alText').textContent = text;
-    const sound = kind === 'frozen' ? 'aor' : kind;
-    $('alarm').classList.toggle('aor', kind === 'aor' || kind === 'frozen');
+    const sound = kind === 'frozen' || kind === 'bat' ? 'aor' : kind;
+    $('alarm').classList.toggle('aor', kind === 'aor' || kind === 'frozen' || kind === 'bat');
     $('alarm').classList.toggle('red', kind === 'red');
     const style = styleOf(kind);
     $('alarm').classList.toggle('comm', kind === 'comm');
@@ -419,6 +420,29 @@ details li { margin-bottom: 6px; }
     log('Silenciada'); alarmKind = null;
     setTimeout(reopenCam, 1000); // vuelve a abrir la cámara como al entrar a la app
   };
+  // ---------- Batería baja ----------
+  // Suena una vez cuando la batería llega al 3 % y no está cargando. Se vuelve a armar
+  // cuando el celular se conecta al cargador o sube de nuevo del 3 %.
+  let battery = null, batFired = false;
+  function checkBattery() {
+    if (!battery) return;
+    const pct = Math.round(battery.level * 100);
+    $('batNow').textContent = `(ahora ${pct} %${battery.charging ? ', cargando' : ''})`;
+    if (battery.charging || pct > 3) { batFired = false; return; }
+    if ($('batOn').checked && !batFired) {
+      raise('bat', 'BATERÍA AL 3 %', 'El celular se va a apagar. Conecta el cargador o revisa el cable.');
+      batFired = alarmKind === 'bat'; // si otra alarma estaba sonando, lo intenta otra vez en 30 s
+    }
+  }
+  if (navigator.getBattery) navigator.getBattery().then(b => {
+    battery = b;
+    b.addEventListener('levelchange', checkBattery); b.addEventListener('chargingchange', checkBattery);
+    checkBattery(); setInterval(checkBattery, 30000);
+  }).catch(() => { $('batNow').textContent = '(este navegador no deja leer la batería)'; });
+  else $('batNow').textContent = '(este navegador no deja leer la batería)';
+  try { const v = localStorage.getItem('vigia-batOn'); if (v !== null) $('batOn').checked = v === '1'; } catch (e) {}
+  $('batOn').addEventListener('change', () => { try { localStorage.setItem('vigia-batOn', $('batOn').checked ? '1' : '0'); } catch (e) {} checkBattery(); });
+
   $('test').onclick = () => {
     ensureAudio(); const step = { loud: 1350, mid: 1600, soft: 2000 }[$('soundStyle').value];
     pattern('open'); setTimeout(() => pattern('red'), step); setTimeout(() => pattern('aor'), 2 * step); setTimeout(() => pattern('comm'), 3 * step + 600);
