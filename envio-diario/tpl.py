@@ -563,6 +563,11 @@ def main():
             while True:
                 n, _ = estado_ok(driver, fecha)
                 log("Estado SIMEC: %d/26 con Instalacion OK" % n)
+                try:
+                    open(os.path.join(bosnis.CARPETA_LOG, "resultado_tpl.txt"), "w").write(
+                        "%s %d" % (fecha.strftime("%Y-%m-%d"), n))
+                except Exception:
+                    pass
                 if n >= 26 or a.prueba or time.time() > fin:
                     break
                 time.sleep(60)

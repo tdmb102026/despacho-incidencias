@@ -480,6 +480,13 @@ def revisar_y_capturar(driver, fecha, prueba=False):
         driver.execute_script("arguments[0].scrollIntoView({block:'end'});window.scrollBy(0, 60);", info)
     time.sleep(1)
     log("Datos Ingresados: %s" % (texto or "(no se encontro el total)"))
+    try:
+        import re as _re
+        m = _re.search(r"total de ([\d.,]+) registros", texto or "")
+        total = int(m.group(1).replace(".", "").replace(",", "")) if m else -1
+        open(os.path.join(CARPETA_LOG, "resultado_bosnis.txt"), "w").write("%s %d" % (fecha.strftime("%Y-%m-%d"), total))
+    except Exception:
+        pass
     if prueba:
         carpeta = os.path.join(AQUI, "capturas-prueba")
         if not os.path.isdir(carpeta):
