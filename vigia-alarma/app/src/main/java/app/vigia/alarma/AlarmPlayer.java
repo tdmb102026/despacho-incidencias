@@ -134,6 +134,7 @@ final class AlarmPlayer {
                 .setAutoCancel(false)
                 .setFullScreenIntent(full, true)
                 .setContentIntent(full)
+                .setDeleteIntent(stop) // si borran la notificación, también se calla
                 .addAction(new Notification.Action.Builder(null, "DETENER", stop).build())
                 .build();
         try {

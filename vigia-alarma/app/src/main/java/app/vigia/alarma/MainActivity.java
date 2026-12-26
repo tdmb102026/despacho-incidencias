@@ -29,6 +29,15 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private static final int PICK_TONE = 10;
 
+    private Button stopBtn;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable tick = new Runnable() { public void run() { refreshStop(); ui.postDelayed(this, 1000); } };
+
+    private void refreshStop() { stopBtn.setVisibility(AlarmPlayer.isRinging() ? View.VISIBLE : View.GONE); }
+
+    @Override
+    protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
+
     private TextView permNotif, permAvisos, permPantalla, permBateria, tonoTxt, registro;
     private LinearLayout root;
 
@@ -47,6 +56,14 @@ public class MainActivity extends Activity {
 
         heading("Vigía Alarma");
         note("Suena como despertador cuando llega un aviso de Telegram con la palabra clave, aunque el celular esté bloqueado o Telegram silenciado.");
+
+        stopBtn = new Button(this);
+        stopBtn.setText("DETENER ALARMA");
+        stopBtn.setTextSize(26);
+        stopBtn.setTextColor(Color.WHITE);
+        stopBtn.setBackgroundColor(Color.rgb(183, 28, 28));
+        stopBtn.setOnClickListener(v -> { AlarmPlayer.stop(this, true); refreshStop(); });
+        root.addView(stopBtn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(110)));
 
         heading("Permisos (una sola vez)");
         permNotif = status();
@@ -138,6 +155,7 @@ public class MainActivity extends Activity {
         }
         tonoTxt.setText("Tono: " + name);
         mostrarRegistro();
+        ui.removeCallbacks(tick); ui.post(tick);
     }
 
     private void mostrarRegistro() {

@@ -14,6 +14,9 @@ public class AvisoListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
+        // Solo Telegram y sus versiones (Plus, Nekogram, etc.): un contacto de WhatsApp con "EEASA" no cuenta
+        String pkg = sbn.getPackageName();
+        if (!esTelegram(pkg)) return;
         if (!Prefs.on(this)) return;
         String clave = norm(Prefs.clave(this));
         if (clave.isEmpty()) return;
@@ -30,9 +33,6 @@ public class AvisoListener extends NotificationListenerService {
         if (lines != null) for (CharSequence l : lines) add(sb, l);
         add(sb, sbn.getNotification().tickerText);
         boolean coincide = norm(sb.toString()).contains(clave);
-        String pkg = sbn.getPackageName();
-        boolean esTelegram = pkg.contains("telegram") || pkg.contains("plus") || pkg.contains("messenger");
-        if (!coincide && !esTelegram) return;
 
         // Recién detenida: se ignoran las repeticiones del bot por unos segundos
         long pausa = Prefs.pausaSeg(this) * 1000L;
@@ -43,6 +43,11 @@ public class AvisoListener extends NotificationListenerService {
 
         CharSequence texto = e.getCharSequence(Notification.EXTRA_TEXT);
         AlarmPlayer.start(this, texto == null ? "" : texto.toString());
+    }
+
+    static boolean esTelegram(String pkg) {
+        String p = pkg.toLowerCase(Locale.ROOT);
+        return p.contains("telegram") || p.contains("challegram") || p.contains("nekogram") || p.contains("nekox");
     }
 
     /** Guarda los últimos 8 avisos vistos para mostrarlos en la app (sirve para revisar fallas). */
