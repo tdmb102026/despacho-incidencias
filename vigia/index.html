@@ -164,7 +164,10 @@ details li { margin-bottom: 6px; }
       </select>
     </label>
     <label><input type="checkbox" id="aorOn" checked> Avisar si el sumario se queda vacío (pérdida de AOR)</label>
-    <label><input type="checkbox" id="batOn" checked> Avisar si la batería del celular baja al 5 % o menos sin cargar <small id="batNow"></small></label>
+    <label><input type="checkbox" id="batOn" checked> Avisar si la batería del celular baja al <b id="batPctTxt">5 %</b> o menos sin cargar <small id="batNow"></small></label>
+    <label>Nivel de la alarma de batería
+      <input type="range" id="batPct" min="5" max="100" step="1" value="5" style="flex:1">
+    </label>
     <label><input type="checkbox" id="maskOn" checked> Mostrar en pantalla lo que detecta como magenta</label>
     <div class="row" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
       <span>Sesión: <b id="sesLeft">–</b></span>
@@ -433,16 +436,24 @@ details li { margin-bottom: 6px; }
     setTimeout(reopenCam, 1000); // vuelve a abrir la cámara como al entrar a la app
   };
   // ---------- Batería baja ----------
-  // Suena una vez cuando la batería llega al 5 % o menos y no está cargando. Se vuelve a armar
-  // cuando el celular se conecta al cargador o sube de nuevo del 5 %.
+  // Suena una vez cuando la batería llega al % de la barrita (5 % por defecto) y no está cargando.
+  // Se vuelve a armar cuando el celular se conecta al cargador o sube de nuevo de ese %.
   let battery = null, batFired = false;
+  const batLevel = () => Number($('batPct').value);
+  try { const v = localStorage.getItem('vigia-batPct'); if (v) $('batPct').value = v; } catch (e) {}
+  $('batPctTxt').textContent = $('batPct').value + ' %';
+  $('batPct').addEventListener('input', () => {
+    $('batPctTxt').textContent = $('batPct').value + ' %';
+    try { localStorage.setItem('vigia-batPct', $('batPct').value); } catch (e) {}
+    batFired = false; checkBattery(); // al moverla se prueba enseguida con el nuevo nivel
+  });
   function checkBattery() {
     if (!battery) return;
     const pct = Math.round(battery.level * 100);
     $('batNow').textContent = `(ahora ${pct} %${battery.charging ? ', cargando' : ''})`;
     $('hudBat').textContent = `Batería ${pct} %${battery.charging ? ' ⚡' : ''}`;
-    $('hudBat').classList.toggle('low', !battery.charging && pct <= 5);
-    if (battery.charging || pct > 5) { batFired = false; return; }
+    $('hudBat').classList.toggle('low', !battery.charging && pct <= batLevel());
+    if (battery.charging || pct > batLevel()) { batFired = false; return; }
     if ($('batOn').checked && !batFired) {
       raise('bat', `BATERÍA AL ${pct} %`, 'El celular se va a apagar. Conecta el cargador o revisa el cable.');
       batFired = alarmKind === 'bat'; // si otra alarma estaba sonando, lo intenta otra vez en 30 s
