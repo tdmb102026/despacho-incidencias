@@ -1,0 +1,75 @@
+name: Vigía Alarma APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'vigia-alarma/**'
+      - '.github/workflows/vigia-alarma.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # La clave de firma no está en el repositorio: se crea una vez y queda en la caché de
+      # Actions, para que cada versión nueva se instale encima de la anterior.
+      - name: Recuperar clave de firma
+        uses: actions/cache@v4
+        with:
+          path: ~/.vigia-firma
+          key: vigia-alarma-firma-v1
+
+      - name: Crear clave de firma (solo la primera vez)
+        run: |
+          mkdir -p ~/.vigia-firma
+          if [ ! -f ~/.vigia-firma/firma.jks ]; then
+            openssl rand -hex 16 > ~/.vigia-firma/pass
+            keytool -genkeypair -keystore ~/.vigia-firma/firma.jks -alias vigia -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Vigia Alarma" \
+              -storepass "$(cat ~/.vigia-firma/pass)" -keypass "$(cat ~/.vigia-firma/pass)"
+          fi
+          echo "::add-mask::$(cat ~/.vigia-firma/pass)"
+          echo "VIGIA_KS_FILE=$HOME/.vigia-firma/firma.jks" >> "$GITHUB_ENV"
+          echo "VIGIA_KS_PASS=$(cat ~/.vigia-firma/pass)" >> "$GITHUB_ENV"
+
+      - name: Compilar APK
+        working-directory: vigia-alarma
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp vigia-alarma/app/build/outputs/apk/release/app-release.apk vigia-alarma.apk
+          gh release delete vigia-alarma --yes --cleanup-tag || true
+          gh release create vigia-alarma vigia-alarma.apk \
+            --target "${{ github.sha }}" \
+            --title "Vigía Alarma v1.${{ github.run_number }}" \
+            --notes "App de Android que suena como despertador cuando llega un aviso de la Vigía por Telegram."
+
+      - name: Guardar registro de compilación
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "commit ${{ github.sha }} run ${{ github.run_number }} result ${{ job.status }}" > build-log.txt
+          cat vigia-alarma/build.log >> build-log.txt 2>/dev/null || true
+          gh release view vigia-alarma-log >/dev/null 2>&1 || gh release create vigia-alarma-log --prerelease --target "${{ github.sha }}" --title "Vigía Alarma: registro de compilación" --notes "Registro de la última compilación del APK."
+          gh release upload vigia-alarma-log build-log.txt --clobber

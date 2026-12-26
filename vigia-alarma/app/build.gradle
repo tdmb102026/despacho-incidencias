@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+
+android {
+    namespace 'app.vigia.alarma'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.vigia.alarma'
+        minSdk 26
+        targetSdk 34
+        versionCode runNumber
+        versionName "1.${runNumber}"
+    }
+
+    // La clave de firma no está en el repositorio: GitHub Actions la crea una vez y la
+    // guarda en su caché, para que cada versión nueva se instale encima de la anterior.
+    def ks = System.getenv('VIGIA_KS_FILE')
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('VIGIA_KS_PASS')
+                keyAlias 'vigia'
+                keyPassword System.getenv('VIGIA_KS_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
