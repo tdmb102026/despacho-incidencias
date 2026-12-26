@@ -18,7 +18,7 @@ final class Prefs {
     }
 
     static boolean on(Context c) { return get(c).getBoolean(ON, true); }
-    static String clave(Context c) { return get(c).getString(CLAVE, "EEASA"); }
+    static String clave(Context c) { return get(c).getString(CLAVE, "Vigía EEASA"); }
     static int volumen(Context c) { return get(c).getInt(VOLUMEN, 100); }
     static int maxMin(Context c) { return get(c).getInt(MAX_MIN, 5); }
     static int pausaSeg(Context c) { return get(c).getInt(PAUSA_SEG, 20); }
