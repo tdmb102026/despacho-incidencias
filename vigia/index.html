@@ -182,8 +182,11 @@ details li { margin-bottom: 6px; }
       <label>Repetir el aviso cada <b id="tgEveryTxt">2 s</b> hasta silenciar
         <input type="range" id="tgEvery" min="1" max="60" step="1" value="2" style="flex:1">
       </label>
+      <label>Cuántas veces se repite: <b id="tgTimesTxt">10</b>
+        <input type="range" id="tgTimes" min="1" max="100" step="1" value="10" style="flex:1">
+      </label>
       <small id="tgMsg"></small>
-      <small>1) Pega el token del bot. 2) Desde cada celular que debe recibir avisos, escríbele <b>/start</b> al bot en Telegram. 3) Toca <b>Buscar celulares</b>. Cada alarma se repite hasta 10 veces o hasta que la silencies aquí. No compartas el token.</small>
+      <small>1) Pega el token del bot. 2) Desde cada celular que debe recibir avisos, escríbele <b>/start</b> al bot en Telegram. 3) Toca <b>Buscar celulares</b>. Cada alarma se repite las veces que elijas o hasta que la silencies aquí. No compartas el token.</small>
     </div>
   </div>
 
@@ -336,19 +339,20 @@ details li { margin-bottom: 6px; }
   }
 
   // ---------- Aviso a otros celulares por Telegram ----------
-  // Bot de Telegram: el aviso se repite cada N segundos (máx. 10) hasta silenciar aquí.
+  // Bot de Telegram: el aviso se repite cada N segundos (las veces que diga la barrita) hasta silenciar aquí.
   const tgCfg = (() => { try { return JSON.parse(localStorage.getItem('vigia-telegram')) || {}; } catch (e) { return {}; } })();
   tgCfg.chats = tgCfg.chats || []; tgCfg.every = tgCfg.v2 ? tgCfg.every || 2 : 2; tgCfg.v2 = 1;
   try { localStorage.removeItem('vigia-ntfy'); } catch (e) {} // restos de la versión anterior
-  $('tgOn').checked = !!tgCfg.on; $('tgToken').value = tgCfg.token || ''; $('tgEvery').value = tgCfg.every;
+  $('tgOn').checked = !!tgCfg.on; $('tgToken').value = tgCfg.token || ''; $('tgEvery').value = tgCfg.every; $('tgTimes').value = tgCfg.times || 10;
   function saveTg() {
-    tgCfg.on = $('tgOn').checked; tgCfg.token = $('tgToken').value.trim(); tgCfg.every = Number($('tgEvery').value);
+    tgCfg.on = $('tgOn').checked; tgCfg.token = $('tgToken').value.trim(); tgCfg.every = Number($('tgEvery').value); tgCfg.times = Number($('tgTimes').value);
+    $('tgTimesTxt').textContent = tgCfg.times;
     $('tgEveryTxt').textContent = tgCfg.every + ' s';
     $('tgChats').textContent = tgCfg.chats.length ? 'Avisa a: ' + tgCfg.chats.map(c => c.name).join(', ') : 'Sin celulares todavía.';
     try { localStorage.setItem('vigia-telegram', JSON.stringify(tgCfg)); } catch (e) {}
   }
   saveTg();
-  $('tgOn').onchange = saveTg; $('tgToken').onchange = saveTg; $('tgEvery').oninput = saveTg;
+  $('tgOn').onchange = saveTg; $('tgToken').onchange = saveTg; $('tgEvery').oninput = saveTg; $('tgTimes').oninput = saveTg;
   const tgShow = (ok, txt) => { log(txt); $('tgMsg').textContent = (ok ? '✔ ' : '✖ ') + txt; };
   // Formulario simple (sin JSON) para que el navegador no haga consultas previas
   async function tgCall(method, params) {
@@ -390,8 +394,8 @@ details li { margin-bottom: 6px; }
     const at = hora(); let n = 0;
     const once = async () => {
       n++;
-      if (n >= 10) tgStop();
-      try { const k = await tgSend(`🚨 ${title} – ${at}\n${text}${n > 1 ? `\n(repetición ${n} de 10)` : ''}`); if (n === 1) tgShow(true, `Aviso enviado por Telegram a ${k} celular(es)`); }
+      if (n >= tgCfg.times) tgStop();
+      try { const k = await tgSend(`🚨 ${title} – ${at}\n${text}${n > 1 ? `\n(repetición ${n} de ${tgCfg.times})` : ''}`); if (n === 1) tgShow(true, `Aviso enviado por Telegram a ${k} celular(es)`); }
       catch (e) { if (n === 1) tgShow(false, 'No se pudo enviar por Telegram: ' + e.message); }
     };
     once(); tgTimer = setInterval(once, tgCfg.every * 1000);
