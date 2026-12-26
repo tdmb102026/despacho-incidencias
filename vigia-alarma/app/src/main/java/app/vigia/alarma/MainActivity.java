@@ -29,7 +29,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private static final int PICK_TONE = 10;
 
-    private TextView permNotif, permAvisos, permPantalla, permBateria, tonoTxt;
+    private TextView permNotif, permAvisos, permPantalla, permBateria, tonoTxt, registro;
     private LinearLayout root;
 
     @Override
@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
 
         slider("Volumen", "%", 10, 100, Prefs.volumen(this), Prefs.VOLUMEN);
         slider("Suena como máximo", "min", 1, 30, Prefs.maxMin(this), Prefs.MAX_MIN);
-        slider("Después de DETENER, no volver a sonar por", "min", 0, 10, Prefs.pausaMin(this), Prefs.PAUSA_MIN);
+        slider("Después de DETENER, no volver a sonar por", "s", 0, 120, Prefs.pausaSeg(this), Prefs.PAUSA_SEG);
 
         tonoTxt = status();
         button("Elegir tono", v -> {
@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, AlarmActivity.class));
         });
         note("Para probar todo junto: en la Vigía toca \"Enviar prueba\" de Telegram con este celular bloqueado.");
+
+        heading("Últimos avisos de Telegram");
+        registro = status();
+        registro.setTextSize(13);
+        button("Actualizar", v -> mostrarRegistro());
 
         setContentView(sv);
     }
@@ -132,6 +137,12 @@ public class MainActivity extends Activity {
             try { name = RingtoneManager.getRingtone(this, Uri.parse(t)).getTitle(this); } catch (Exception ignored) { }
         }
         tonoTxt.setText("Tono: " + name);
+        mostrarRegistro();
+    }
+
+    private void mostrarRegistro() {
+        String r = Prefs.get(this).getString(Prefs.ULTIMO, "");
+        registro.setText(r.isEmpty() ? "Todavía no llega ningún aviso de Telegram." : r);
     }
 
     @Override

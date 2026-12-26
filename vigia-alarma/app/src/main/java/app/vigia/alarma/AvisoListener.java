@@ -29,14 +29,33 @@ public class AvisoListener extends NotificationListenerService {
         CharSequence[] lines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
         if (lines != null) for (CharSequence l : lines) add(sb, l);
         add(sb, sbn.getNotification().tickerText);
-        if (!norm(sb.toString()).contains(clave)) return;
+        boolean coincide = norm(sb.toString()).contains(clave);
+        String pkg = sbn.getPackageName();
+        boolean esTelegram = pkg.contains("telegram") || pkg.contains("plus") || pkg.contains("messenger");
+        if (!coincide && !esTelegram) return;
 
-        // Recién detenida: se ignoran las repeticiones del bot por unos minutos
-        long pausa = Prefs.pausaMin(this) * 60_000L;
-        if (System.currentTimeMillis() - AlarmPlayer.stoppedAt < pausa) return;
+        // Recién detenida: se ignoran las repeticiones del bot por unos segundos
+        long pausa = Prefs.pausaSeg(this) * 1000L;
+        boolean enPausa = System.currentTimeMillis() - AlarmPlayer.stoppedAt < pausa;
+        String resultado = !coincide ? "sin la palabra clave" : enPausa ? "en pausa tras DETENER" : AlarmPlayer.isRinging() ? "ya estaba sonando" : "SONÓ";
+        registrar(pkg, sb.toString(), resultado);
+        if (!coincide || enPausa) return;
 
         CharSequence texto = e.getCharSequence(Notification.EXTRA_TEXT);
         AlarmPlayer.start(this, texto == null ? "" : texto.toString());
+    }
+
+    /** Guarda los últimos 8 avisos vistos para mostrarlos en la app (sirve para revisar fallas). */
+    private void registrar(String pkg, String texto, String resultado) {
+        String hora = new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date());
+        String linea = hora + " · " + resultado + " · " + pkg.replace("org.telegram.", "") + " · "
+                + texto.replace('\n', ' ').trim();
+        if (linea.length() > 140) linea = linea.substring(0, 140) + "…";
+        String prev = Prefs.get(this).getString(Prefs.ULTIMO, "");
+        String[] old = prev.isEmpty() ? new String[0] : prev.split("\n");
+        StringBuilder out = new StringBuilder(linea);
+        for (int i = 0; i < Math.min(7, old.length); i++) out.append('\n').append(old[i]);
+        Prefs.get(this).edit().putString(Prefs.ULTIMO, out.toString()).apply();
     }
 
     private static void add(StringBuilder sb, CharSequence cs) {

@@ -9,7 +9,8 @@ final class Prefs {
     static final String CLAVE = "clave";      // texto que debe traer la notificación
     static final String VOLUMEN = "volumen";  // % del volumen de alarma
     static final String MAX_MIN = "maxMin";   // minutos máximos sonando
-    static final String PAUSA_MIN = "pausaMin"; // minutos sin volver a sonar tras DETENER
+    static final String PAUSA_SEG = "pausaSeg"; // segundos sin volver a sonar tras DETENER
+    static final String ULTIMO = "ultimo";    // registro de los últimos avisos vistos
     static final String TONO = "tono";        // tono elegido (vacío = alarma del celular)
 
     static SharedPreferences get(Context c) {
@@ -20,7 +21,7 @@ final class Prefs {
     static String clave(Context c) { return get(c).getString(CLAVE, "EEASA"); }
     static int volumen(Context c) { return get(c).getInt(VOLUMEN, 100); }
     static int maxMin(Context c) { return get(c).getInt(MAX_MIN, 5); }
-    static int pausaMin(Context c) { return get(c).getInt(PAUSA_MIN, 2); }
+    static int pausaSeg(Context c) { return get(c).getInt(PAUSA_SEG, 20); }
     static String tono(Context c) { return get(c).getString(TONO, ""); }
 
     private Prefs() {}
