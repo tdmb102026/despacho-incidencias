@@ -30,7 +30,7 @@ from selenium.webdriver.common.keys import Keys
 import bosnis
 from bosnis import log, MESES, leer_claves, login_automatico, visibles
 
-VERSION = "curva en vivo v14"
+VERSION = "curva en vivo v15"
 AQUI = bosnis.AQUI
 PERFIL = os.path.join(AQUI, "perfil-curva")          # Chrome aparte: no choca con diario.bat
 URL_CURVAS = "http://172.20.18.45:666/curvas"
@@ -186,6 +186,8 @@ def datos_reales(driver, fecha_hoja):
     mejor = {}
     mejor_puntaje = -1
     nombres = []
+    incompletos = {}
+    titulo_mejor = None
     trazas = driver.execute_script(JS_TRAZAS) or []
     if not trazas:
         nombres.append("ninguna grafica con datos (%d graficas en la pagina)"
@@ -196,24 +198,14 @@ def datos_reales(driver, fecha_hoja):
             log("   linea: %s | %s | x=%s (%s) y=%s" % (t["titulo"][:30], t["name"][:25], ej, t["tipo"],
                                                     t["y"][-1] if t["y"] else "-"))
         n = t["name"].lower()
-        if not n.strip() or "proyec" in n or "banda" in n or "incomplet" in n or "mite" in n \
+        if "incomplet" in n and t["visible"] != "legendonly":
+            incompletos[t["titulo"]] = leer_filas(t, fecha_hoja)   # se usa para tapar huecos
+            continue
+        if not n.strip() or "proyec" in n or "banda" in n or "mite" in n \
                 or t["dash"] not in ("", "solid") \
                 or t["fill"] not in ("", "none") or t["visible"] == "legendonly":
             continue
-        filas = {}
-        for x, y in zip(t["x"], t["y"]):
-            m = a_fecha(x)
-            try:
-                y = float(y)
-            except (TypeError, ValueError):
-                continue
-            if m is None or y < 1000:          # en kW; ceros o vacios no sirven
-                continue
-            if m > datetime.datetime.now() - datetime.timedelta(minutes=1):
-                continue                       # el cuarto de hora aun no termina (dato incompleto)
-            f = fila_de(fecha_hoja, m)
-            if f:
-                filas[f] = y
+        filas = leer_filas(t, fecha_hoja)
         if not filas:
             continue
         # preferir la grafica "Dia" y luego "Semana" (no la de racionamiento)
@@ -225,8 +217,36 @@ def datos_reales(driver, fecha_hoja):
         if puntaje > mejor_puntaje:
             mejor, mejor_puntaje = filas, puntaje
             datos_reales.elegida = "%s / %s" % (t["titulo"], t["name"])
+            titulo_mejor = t["titulo"]
+    # donde falta el dato completo, usar el "Dato incompleto" de la misma grafica (pedido de fer 26/12)
+    tapados = 0
+    for f, y in incompletos.get(titulo_mejor, {}).items():
+        if f not in mejor:
+            mejor[f] = y
+            tapados += 1
+    if tapados and not getattr(datos_reales, "aviso_inc", 0) == tapados:
+        log("Uso %d datos incompletos para llenar huecos." % tapados)
+        datos_reales.aviso_inc = tapados
     datos_reales.mostrado = True
     return mejor, nombres
+
+
+def leer_filas(t, fecha_hoja):
+    filas = {}
+    for x, y in zip(t["x"], t["y"]):
+        m = a_fecha(x)
+        try:
+            y = float(y)
+        except (TypeError, ValueError):
+            continue
+        if m is None or y < 1000:          # en kW; ceros o vacios no sirven
+            continue
+        if m > datetime.datetime.now() - datetime.timedelta(minutes=1):
+            continue                       # el cuarto de hora aun no termina
+        f = fila_de(fecha_hoja, m)
+        if f:
+            filas[f] = y
+    return filas
 
 
 # ---------------------------------------------------------------- Google Sheets
