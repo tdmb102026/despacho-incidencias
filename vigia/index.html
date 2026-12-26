@@ -65,6 +65,8 @@ body.live .hud { pointer-events: none; } .hud button { pointer-events: auto; }
 .ntfy .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ntfy input[type=text] { flex: 1; min-width: 0; padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 14px var(--mono); }
 .ntfy small { color: var(--muted); }
+#hudBat.low { color: #fff; background: var(--bad); padding: 0 6px; border-radius: 4px; }
+#ntfyMsg { font-weight: bold; }
 select { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
 #alarm { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; text-align: center; padding: 24px;
   background: var(--mag); color: #fff; animation: flash 0.8s steps(2) infinite; }
@@ -118,6 +120,7 @@ details li { margin-bottom: 6px; }
       <span id="hudVals">–</span>
       <span class="sep"></span>
       <span id="hudSes"></span>
+      <span id="hudBat"></span>
       <button id="hudFocus">Reenfocar</button>
       <button id="hudTest">Probar sonido</button>
       <button id="hudSnap">Guardar imagen</button>
@@ -161,7 +164,7 @@ details li { margin-bottom: 6px; }
       </select>
     </label>
     <label><input type="checkbox" id="aorOn" checked> Avisar si el sumario se queda vacío (pérdida de AOR)</label>
-    <label><input type="checkbox" id="batOn" checked> Avisar si la batería del celular baja al 3 % sin cargar <small id="batNow"></small></label>
+    <label><input type="checkbox" id="batOn" checked> Avisar si la batería del celular baja al 5 % o menos sin cargar <small id="batNow"></small></label>
     <label><input type="checkbox" id="maskOn" checked> Mostrar en pantalla lo que detecta como magenta</label>
     <div class="row" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
       <span>Sesión: <b id="sesLeft">–</b></span>
@@ -171,6 +174,7 @@ details li { margin-bottom: 6px; }
     <div class="ntfy">
       <label><input type="checkbox" id="ntfyOn"> Avisar a otros celulares (app ntfy)</label>
       <div class="row"><input type="text" id="ntfyTopic" autocomplete="off" spellcheck="false" aria-label="Canal de ntfy"><button id="ntfyTest">Enviar prueba</button></div>
+      <small id="ntfyMsg"></small>
       <small>Los otros celulares instalan la app <b>ntfy</b> y se suscriben a este canal. Solo quien conozca el nombre del canal recibe los avisos: no lo publiques.</small>
     </div>
   </div>
@@ -343,9 +347,17 @@ details li { margin-bottom: 6px; }
       const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({
         topic: ntfyCfg.topic, title: `${title} – ${hora}`, message: text,
         priority: test ? 4 : 5, tags: [test ? 'white_check_mark' : 'rotating_light'] }) });
-      if (!r.ok) throw new Error('respuesta ' + r.status);
-      log(test ? 'Prueba enviada a ntfy' : 'Aviso enviado a ntfy');
-    } catch (e) { log('No se pudo enviar el aviso a ntfy (¿sin internet?)'); }
+      if (!r.ok) {
+        let why = ''; try { why = (await r.json()).error || ''; } catch (e) {}
+        throw new Error(`ntfy respondió ${r.status}${why ? ': ' + why : ''}`);
+      }
+      const ok = `${test ? 'Prueba enviada' : 'Aviso enviado'} a ntfy, canal ${ntfyCfg.topic} (${hora})`;
+      log(ok); $('ntfyMsg').textContent = '✔ ' + ok;
+    } catch (e) {
+      // Se muestra el motivo exacto para poder saber qué falla
+      const bad = `No se pudo enviar a ntfy: ${e.message === 'Failed to fetch' ? 'sin conexión con ntfy.sh (¿internet o datos bloqueados?)' : e.message}`;
+      log(bad); $('ntfyMsg').textContent = '✖ ' + bad;
+    }
   }
   $('ntfyTest').onclick = () => { saveNtfy(); sendNtfy('Prueba de Vigía', 'Si te llegó esto, los avisos funcionan.', true); };
 
@@ -421,16 +433,18 @@ details li { margin-bottom: 6px; }
     setTimeout(reopenCam, 1000); // vuelve a abrir la cámara como al entrar a la app
   };
   // ---------- Batería baja ----------
-  // Suena una vez cuando la batería llega al 3 % y no está cargando. Se vuelve a armar
-  // cuando el celular se conecta al cargador o sube de nuevo del 3 %.
+  // Suena una vez cuando la batería llega al 5 % o menos y no está cargando. Se vuelve a armar
+  // cuando el celular se conecta al cargador o sube de nuevo del 5 %.
   let battery = null, batFired = false;
   function checkBattery() {
     if (!battery) return;
     const pct = Math.round(battery.level * 100);
     $('batNow').textContent = `(ahora ${pct} %${battery.charging ? ', cargando' : ''})`;
-    if (battery.charging || pct > 3) { batFired = false; return; }
+    $('hudBat').textContent = `Batería ${pct} %${battery.charging ? ' ⚡' : ''}`;
+    $('hudBat').classList.toggle('low', !battery.charging && pct <= 5);
+    if (battery.charging || pct > 5) { batFired = false; return; }
     if ($('batOn').checked && !batFired) {
-      raise('bat', 'BATERÍA AL 3 %', 'El celular se va a apagar. Conecta el cargador o revisa el cable.');
+      raise('bat', `BATERÍA AL ${pct} %`, 'El celular se va a apagar. Conecta el cargador o revisa el cable.');
       batFired = alarmKind === 'bat'; // si otra alarma estaba sonando, lo intenta otra vez en 30 s
     }
   }
