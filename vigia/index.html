@@ -61,10 +61,10 @@ body.live .hud { pointer-events: none; } .hud button { pointer-events: auto; }
 .pill.bad { background: rgba(255,77,77,.18); color: var(--bad); }
 .opts { display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .opts label { display: flex; gap: 8px; align-items: center; }
-.ntfy { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
-.ntfy .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.ntfy input[type=text], .ntfy input[type=password] { flex: 1; min-width: 0; padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 14px var(--mono); }
-.ntfy small { color: var(--muted); }
+.tg { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tg .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tg input[type=text], .tg input[type=password] { flex: 1; min-width: 0; padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 14px var(--mono); }
+.tg small { color: var(--muted); }
 #hudBat.low { color: #fff; background: var(--bad); padding: 0 6px; border-radius: 4px; }
 #tgMsg { font-weight: bold; }
 select { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
@@ -174,13 +174,13 @@ details li { margin-bottom: 6px; }
       <button id="logout" type="button">Cerrar sesión</button>
       <button id="newPw" type="button">Cambiar clave</button>
     </div>
-    <div class="ntfy">
+    <div class="tg">
       <label><input type="checkbox" id="tgOn"> Avisar a otros celulares por Telegram</label>
       <div class="row"><input type="password" id="tgToken" autocomplete="off" spellcheck="false" placeholder="Token del bot (de @BotFather)" aria-label="Token del bot de Telegram"></div>
       <div class="row"><button id="tgFind" type="button">Buscar celulares</button><button id="tgTest" type="button">Enviar prueba</button></div>
       <small id="tgChats">Sin celulares todavía.</small>
-      <label>Repetir el aviso cada <b id="tgEveryTxt">15 s</b> hasta silenciar
-        <input type="range" id="tgEvery" min="10" max="60" step="5" value="15" style="flex:1">
+      <label>Repetir el aviso cada <b id="tgEveryTxt">2 s</b> hasta silenciar
+        <input type="range" id="tgEvery" min="1" max="60" step="1" value="2" style="flex:1">
       </label>
       <small id="tgMsg"></small>
       <small>1) Pega el token del bot. 2) Desde cada celular que debe recibir avisos, escríbele <b>/start</b> al bot en Telegram. 3) Toca <b>Buscar celulares</b>. Cada alarma se repite hasta 10 veces o hasta que la silencies aquí. No compartas el token.</small>
@@ -336,10 +336,10 @@ details li { margin-bottom: 6px; }
   }
 
   // ---------- Aviso a otros celulares por Telegram ----------
-  // ntfy.sh dejó de aceptar avisos enviados desde páginas web (dic. 2026), así que se usa
-  // un bot de Telegram. El aviso se repite cada N segundos (máx. 10) hasta silenciar aquí.
+  // Bot de Telegram: el aviso se repite cada N segundos (máx. 10) hasta silenciar aquí.
   const tgCfg = (() => { try { return JSON.parse(localStorage.getItem('vigia-telegram')) || {}; } catch (e) { return {}; } })();
-  tgCfg.chats = tgCfg.chats || []; tgCfg.every = tgCfg.every || 15;
+  tgCfg.chats = tgCfg.chats || []; tgCfg.every = tgCfg.v2 ? tgCfg.every || 2 : 2; tgCfg.v2 = 1;
+  try { localStorage.removeItem('vigia-ntfy'); } catch (e) {} // restos de la versión anterior
   $('tgOn').checked = !!tgCfg.on; $('tgToken').value = tgCfg.token || ''; $('tgEvery').value = tgCfg.every;
   function saveTg() {
     tgCfg.on = $('tgOn').checked; tgCfg.token = $('tgToken').value.trim(); tgCfg.every = Number($('tgEvery').value);
